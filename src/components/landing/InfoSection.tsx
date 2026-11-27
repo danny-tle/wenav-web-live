@@ -11,6 +11,19 @@ export default function InfoSection() {
             <p className="text-7xl font-bold text-black mb-3">Aware.</p>
             <p className="text-7xl font-bold text-purple-700 mb-3">Safe.</p>
             <p className="text-7xl font-bold text-black mb-3">Connected.</p>
+
+            <p className="mt-10 text-lg leading-relaxed text-gray-800">
+              WeNav is an assistive technology system designed to improve outdoor
+              mobility and safety for visually impaired individuals. It combines a
+              sensor-equipped smart vest with a companion mobile application to
+              detect obstacles, record dangerous events, and visualize
+              walking-related data. With user consent, incident-related contextual
+              data can be analyzed through an administrator interface to support
+              post-incident understanding and long-term safety improvements. By
+              focusing on accessibility, privacy-aware data collection, and
+              real-world usability, WeNav extends smart walking assistance beyond
+              real-time alerts.
+            </p>
             {/* <p className="mb-6">
               WeNav helps visually impaired users detect obstacles, report hazards,
               and share safety information with caregivers.
