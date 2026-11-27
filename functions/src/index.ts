@@ -1,12 +1,13 @@
 import { setGlobalOptions } from "firebase-functions";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { createTransport } from "nodemailer";
 import { randomInt } from "crypto";
 import { syncPublicIncidentDoc } from "./publicIncidents.js";
+import { auditIncident } from "./incidentAudit.js";
 
 initializeApp();
 setGlobalOptions({ maxInstances: 10 });
@@ -125,6 +126,20 @@ export const syncPublicIncident = onDocumentWritten(
       event.params.incidentId,
       incident?.exists ? incident.data() : undefined,
     );
+  },
+);
+
+/**
+ * AI pre-review of every new report. It only fills the existing
+ * "Verification Note" with a suggestion; it never changes the status, so an
+ * admin still approves or rejects. See incidentAudit.ts.
+ */
+export const auditNewIncident = onDocumentCreated(
+  { document: "incidents/{incidentId}", secrets: ["ANTHROPIC_API_KEY"] },
+  async (event) => {
+    const incident = event.data;
+    if (!incident?.exists) return;
+    await auditIncident(db, event.params.incidentId, incident.data());
   },
 );
 
