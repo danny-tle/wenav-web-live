@@ -49,13 +49,28 @@ export const TEAM_MEMBERS: TeamMember[] = [
   {
     name: "Jewan Chae",
     role: "Mobile/Hardware Engineer",
-    bio: "[to be updated]",
+    avatar: "/assets/team/jewan.png",
+    bio:
+      "Jewan Chae is a senior studying Computer Science at the University of Utah, where he expects to graduate in " +
+      "December 2026. For his capstone project, WeNav, he develops software that helps pedestrians with visual impairments " +
+      "detect nearby hazards. The system combines images from a wearable camera with distance measurements, identifies " +
+      "obstacles on a smartphone, and alerts the wearer through vibration. Jewan is currently conducting research in " +
+      "Dr. Jacob A. George's NeuroRobotics Lab, where his main project is developing machine learning models that use " +
+      "muscle signals to predict intended finger movements for prosthetic hand control. He is the second author of a " +
+      "manuscript on proportional finger control in people with partial hand amputations, recently submitted to ICORR 2027. " +
+      "He also presented a poster on his machine learning model for myoelectric hand control at the 2026 Utah AI Convergence " +
+      "and received University of Utah Undergraduate Research Opportunities Program (UROP) awards in Summer and Fall 2026.",
     linkedin: "linkedin.com/in/jewanc",
   },
   {
     name: "Thomas Chadwick",
     role: "Web/Hardware Engineer",
-    bio: "[to be updated]",
+    avatar: "/assets/team/thomas.jpg",
+    bio:
+      "Thomas Chadwick is a senior studying Computer Science at the University of Utah. For his capstone project, WeNav, " +
+      "he specialized in building the system's hardware. Working with Jewan, he assembled a breadboard prototype with a " +
+      "working LiDAR sensor, camera, and haptic feedback motors, and 3D-printed the case for the wearable vest.",
+    email: "thomas.k.chadwick@gmail.com",
     linkedin: "linkedin.com/in/thomaskchadwick",
   },
   {
