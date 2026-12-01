@@ -4,7 +4,11 @@ import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { Search, ChevronDown, ChevronUp, ChevronRight } from "lucide-react";
 import { getDownloadURL, ref } from "firebase/storage";
-import { subscribeToIncidents, updateIncidentStatus } from "@/lib/firestore";
+import {
+  getIncidentAiPreReview,
+  subscribeToIncidents,
+  updateIncidentStatus,
+} from "@/lib/firestore";
 import { storage } from "@/lib/firebase";
 import { Incident, IncidentAttachment } from "@/lib/types";
 
@@ -95,6 +99,37 @@ function firestoreToDisplay(inc: Incident): MockIncident {
 }
 
 type ResolvedMedia = IncidentAttachment & { url: string | null };
+
+/**
+ * The AI's suggestion for a report, shown above the Verification Note in the
+ * same style. Renders nothing when there is no suggestion, so reports that
+ * were never reviewed look exactly as before. Only mounted for the expanded
+ * row.
+ */
+function AiPreReview({ incidentId }: { incidentId: string }) {
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setNote("");
+    getIncidentAiPreReview(incidentId)
+      .then((text) => {
+        if (!cancelled) setNote(text);
+      })
+      .catch((err) => console.error("Failed to load AI pre-review:", incidentId, err));
+    return () => {
+      cancelled = true;
+    };
+  }, [incidentId]);
+
+  if (!note) return null;
+  return (
+    <div className="mb-4">
+      <p className="text-xs text-gray-400 mb-1">AI pre-review</p>
+      <p className="text-sm text-gray-700">{note}</p>
+    </div>
+  );
+}
 
 /**
  * Photos and videos the reporter attached. Incidents store Storage paths, not
@@ -323,6 +358,7 @@ export default function AdminIncidentsPage() {
               {/* Expanded details */}
               {isExpanded && (
                 <div className="px-6 pb-6 pt-2 bg-gray-50/30">
+                  <AiPreReview incidentId={incident.id} />
                   <div className="flex items-start justify-between mb-4">
                     <div>
                       <p className="text-xs text-gray-400 mb-1">Verification Note</p>

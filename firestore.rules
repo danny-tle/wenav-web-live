@@ -184,6 +184,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // AI pre-review of a report, written by a Cloud Function. Admins only:
+    // the reporter must not see a suggestion about their own report.
+    match /incidentAudits/{incidentId} {
+      allow get: if isAdmin();
+      allow list, write: if false;
+    }
+
     // Approved, sanitized documents published by trusted server-side code.
     // Cloud Functions use the Admin SDK and bypass client security rules.
     match /publicIncidents/{incidentId} {

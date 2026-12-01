@@ -90,6 +90,21 @@ describe("WeNav Firestore security rules", () => {
     );
   });
 
+  test("only admins can read an AI pre-review", async () => {
+    await seed("incidents/incident-1", validIncident("user-1"));
+    await seed("incidentAudits/incident-1", { status: "completed", note: "x" });
+    const adminDb = testEnv
+      .authenticatedContext("admin-1", { admin: true })
+      .firestore();
+    const reporterDb = testEnv.authenticatedContext("user-1").firestore();
+
+    await assertSucceeds(getDoc(doc(adminDb, "incidentAudits/incident-1")));
+    await assertFails(getDoc(doc(reporterDb, "incidentAudits/incident-1")));
+    await assertFails(
+      setDoc(doc(adminDb, "incidentAudits/incident-1"), { note: "edited" }),
+    );
+  });
+
   test("a signed-in user can submit a valid report for themselves", async () => {
     const userDb = testEnv.authenticatedContext("user-1").firestore();
 
