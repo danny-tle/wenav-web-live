@@ -75,6 +75,16 @@ function docToIncident(id: string, data: Record<string, any>): Incident {
   };
 }
 
+/**
+ * The AI pre-review note for one incident, or "" when there is none (the
+ * review has not finished, it failed, or the feature is off). Admin only.
+ */
+export async function getIncidentAiPreReview(incidentId: string): Promise<string> {
+  const snap = await getDoc(doc(db, "incidentAudits", incidentId));
+  const note = snap.data()?.note;
+  return typeof note === "string" ? note : "";
+}
+
 export function subscribeToIncidents(
   callback: (incidents: Incident[]) => void
 ): () => void {

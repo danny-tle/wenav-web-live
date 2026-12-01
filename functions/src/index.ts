@@ -130,8 +130,8 @@ export const syncPublicIncident = onDocumentWritten(
 );
 
 /**
- * AI pre-review of every new report. It only fills the existing
- * "Verification Note" with a suggestion; it never changes the status, so an
+ * AI pre-review of every new report. It stores a suggestion that the admin
+ * incident table shows; it never changes the report or its status, so an
  * admin still approves or rejects. See incidentAudit.ts.
  */
 export const auditNewIncident = onDocumentCreated(
