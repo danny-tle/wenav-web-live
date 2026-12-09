@@ -18,6 +18,8 @@ import {
   updatePassword,
   reauthenticateWithCredential,
   EmailAuthProvider,
+  GoogleAuthProvider,
+  signInWithPopup,
   User,
 } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
@@ -37,6 +39,7 @@ interface AuthContextType {
   isLoading: boolean;
   role: UserRole;
   login: (email: string, password: string) => Promise<UserRole>;
+  loginWithGoogle: () => Promise<UserRole>;
   signup: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   sendVerification: () => Promise<void>;
@@ -84,6 +87,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string): Promise<UserRole> => {
     const result = await signInWithEmailAndPassword(auth, email, password);
+    const userRole = await getUserRole(result.user);
+    setUser(result.user);
+    setIsLoggedIn(true);
+    setRole(userRole);
+    return userRole;
+  };
+
+  // New Google users get their Firestore profile from the onAuthStateChanged
+  // listener above, the same as any other first sign-in.
+  const loginWithGoogle = async (): Promise<UserRole> => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const result = await signInWithPopup(auth, provider);
     const userRole = await getUserRole(result.user);
     setUser(result.user);
     setIsLoggedIn(true);
@@ -145,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         role,
         login,
+        loginWithGoogle,
         signup,
         logout,
         sendVerification,

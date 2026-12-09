@@ -13,7 +13,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -36,6 +36,28 @@ export default function LoginPage() {
         setError("Too many attempts. Try again later");
       } else {
         setError("Something went wrong. Please try again");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    setError("");
+    setIsSubmitting(true);
+    try {
+      const role = await loginWithGoogle();
+      router.push(role === "admin" ? "/admin" : "/dashboard");
+    } catch (err: unknown) {
+      const code = (err as { code?: string }).code;
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        // The user closed the Google window; nothing went wrong.
+      } else if (code === "auth/popup-blocked") {
+        setError("Your browser blocked the Google sign-in window. Allow pop-ups and try again");
+      } else if (code === "auth/account-exists-with-different-credential") {
+        setError("This email already has an account. Log in with your email and password");
+      } else {
+        setError("Google sign-in failed. Please try again");
       }
     } finally {
       setIsSubmitting(false);
@@ -120,7 +142,12 @@ export default function LoginPage() {
 
           {/* SSO Buttons */}
           <div className="space-y-3">
-            <button className="w-full flex items-center justify-center gap-3 py-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+            <button
+              type="button"
+              onClick={handleGoogle}
+              disabled={isSubmitting}
+              className="w-full flex items-center justify-center gap-3 py-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-60"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24">
                 <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4" />
                 <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />

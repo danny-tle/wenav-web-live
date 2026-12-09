@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { ChevronDown, Monitor, Play, Smartphone } from "lucide-react";
+import { ChevronDown, Monitor, Smartphone } from "lucide-react";
 import {
   CAREGIVER_TUTORIAL_STEPS,
   WALKER_TUTORIAL_STEPS,
@@ -100,6 +100,8 @@ function StepGroup({
   );
 }
 
+const TUTORIAL_VIDEO_ID = "dSun13Z3xd4";
+
 export default function TutorialSection() {
   return (
     <section id="tutorial" className="bg-white py-16 lg:py-[100px]">
@@ -108,18 +110,18 @@ export default function TutorialSection() {
           Tutorial: How to use WeNav
         </h2>
 
-        {/* Placeholder until the tutorial video is ready. */}
-        <div
-          role="img"
-          aria-label="Tutorial video, coming soon"
-          className="relative flex items-center justify-center w-full aspect-video md:aspect-[37/14] bg-[#272727] mb-16 lg:mb-20"
-        >
-          <span className="flex items-center justify-center w-20 h-20 lg:w-28 lg:h-28 rounded-full bg-[#d9d9d9]">
-            <Play
-              className="w-9 h-9 lg:w-12 lg:h-12 ml-1.5 fill-wenav-dark text-wenav-dark"
-              aria-hidden="true"
-            />
-          </span>
+        {/* To update: change TUTORIAL_VIDEO_ID to the new YouTube video's ID
+            (the part after "v=" in the link). */}
+        <div className="relative w-full aspect-video overflow-hidden rounded-2xl bg-[#272727] mb-16 lg:mb-20">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${TUTORIAL_VIDEO_ID}?rel=0`}
+            title="Tutorial: How to use WeNav"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            loading="lazy"
+            className="absolute inset-0 w-full h-full border-0"
+          />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 px-0 lg:px-8">
