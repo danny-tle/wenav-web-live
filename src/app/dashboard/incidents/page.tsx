@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { FileText, ArrowDownUp, Plus, MapPin, X, Loader, Search, ChevronDown, ChevronUp,  } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { subscribeToUserIncidents, createIncident } from "@/lib/firestore";
+import { sortByReported, type SortOrder } from "@/lib/incidentOrder";
 import { Incident } from "@/lib/types";
 
 const MapWrapper = dynamic(
@@ -56,10 +57,13 @@ export default function IncidentsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedIncidentId, setExpandedIncidentId] =
     useState<string | null>(null);
-  const [selectedIncident, setSelectedIncident] =
-    useState<Incident | null>(null);
+  const [selectedIncidentId, setSelectedIncidentId] =
+    useState<string | null>(null);
+  // Looked up by id, so the pin goes away if the report is deleted.
+  const selectedIncident =
+    userIncidents.find((incident) => incident.id === selectedIncidentId) ?? null;
   const [sortOrder, setSortOrder] =
-    useState<"newest" | "oldest">("newest");
+    useState<SortOrder>("newest");
   const filteredIncidents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
@@ -89,14 +93,7 @@ export default function IncidentsPage() {
       );
     });
 
-  return [...filtered].sort((first, second) => {
-    const firstDate = new Date(first.reportedAt).getTime();
-    const secondDate = new Date(second.reportedAt).getTime();
-
-    return sortOrder === "newest"
-      ? secondDate - firstDate
-      : firstDate - secondDate;
-  });
+  return sortByReported(filtered, sortOrder);
 }, [
   searchQuery,
   typeFilter,
@@ -106,7 +103,7 @@ export default function IncidentsPage() {
 ]);
 
   function handleIncidentClick(incident: Incident) {
-    setSelectedIncident(incident);
+    setSelectedIncidentId(incident.id);
 
     setExpandedIncidentId((currentId) =>
       currentId === incident.id ? null : incident.id,

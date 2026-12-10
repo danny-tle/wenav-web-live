@@ -508,6 +508,51 @@ describe("AdminDashboardMap incident markers and review popup", () => {
     expect(screen.getAllByTestId("marker")).toHaveLength(2);
   });
 
+  it("leaves denied incidents off the map", () => {
+    mockSubscribeToIncidents.mockImplementation((cb: (incidents: Incident[]) => void) => {
+      cb([
+        makeIncident({ id: "pending", status: "under_review" }),
+        makeIncident({ id: "approved", status: "approved" }),
+        makeIncident({ id: "denied", status: "not_confirmed" }),
+      ]);
+      return jest.fn();
+    });
+    render(<AdminDashboardMap />);
+    expect(screen.getAllByTestId("marker")).toHaveLength(2);
+  });
+
+  it("reports pin clicks instead of opening a popup in the compact strip", () => {
+    mockSubscribeToIncidents.mockImplementation((cb: (incidents: Incident[]) => void) => {
+      cb([makeIncident({ id: "inc-strip" })]);
+      return jest.fn();
+    });
+    const onSelectIncident = jest.fn();
+    render(<AdminDashboardMap compact onSelectIncident={onSelectIncident} />);
+
+    fireEvent.click(screen.getByTestId("marker"));
+    fireEvent.click(screen.getByTestId("map-container"));
+
+    expect(onSelectIncident).toHaveBeenCalledWith("inc-strip");
+    expect(screen.queryByTestId("popup")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("marker")).toHaveLength(1);
+  });
+
+  it("zooms in on the report opened in the list, even a denied one", () => {
+    const denied = makeIncident({ id: "denied", status: "not_confirmed" });
+    mockSubscribeToIncidents.mockImplementation((cb: (incidents: Incident[]) => void) => {
+      cb([denied]);
+      return jest.fn();
+    });
+    const { rerender } = render(<AdminDashboardMap compact />);
+    expect(screen.queryByTestId("marker")).not.toBeInTheDocument();
+
+    rerender(<AdminDashboardMap compact selected={{ id: "denied" }} />);
+    expect(mockFlyTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [denied.location.lng, denied.location.lat], zoom: 16 })
+    );
+    expect(screen.getByTestId("marker")).toBeInTheDocument();
+  });
+
   it("does not show a review popup until a marker is clicked", () => {
     mockSubscribeToIncidents.mockImplementation((cb: (incidents: Incident[]) => void) => {
       cb([makeIncident()]);

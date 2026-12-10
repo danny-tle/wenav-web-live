@@ -1,23 +1,4 @@
-"use client";
-
-import dynamic from "next/dynamic";
-
-const AdminDashboardMap = dynamic(
-  () => import("@/components/admin/AdminDashboardMap"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full bg-white animate-pulse rounded-wenav" />
-    ),
-  }
-);
-
+/** The map comes from AdminMapStage, in the admin layout. */
 export default function AdminDashboardPage() {
-  return (
-    <div className="h-full flex flex-col">
-      <div className="flex-1 relative rounded-wenav overflow-hidden min-h-[500px]">
-        <AdminDashboardMap />
-      </div>
-    </div>
-  );
+  return null;
 }
