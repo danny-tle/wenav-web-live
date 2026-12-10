@@ -5,7 +5,7 @@ import { Map as MapGL, Marker, Popup, NavigationControl, MapRef } from "react-ma
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MAP_DEFAULTS } from "@/lib/constants";
 import { MAP_STYLE, TILTED_PITCH } from "@/lib/mapStyle";
-import { useMapCamera } from "@/lib/useMapCamera";
+import { prefersReducedMotion, useMapCamera } from "@/lib/useMapCamera";
 import { MapPin, Search, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
@@ -47,10 +47,11 @@ interface PendingPin {
 }
 
 // Red pin — approved incidents (user- or admin-created).
-function IncidentPin() {
+// Gray when it's a denied one, which only shows while it's open in the list.
+function IncidentPin({ denied = false }: { denied?: boolean }) {
   return (
     <svg width={24} height={32} viewBox="0 0 24 32" fill="none">
-      <path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill="#DC2626" />
+      <path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill={denied ? "#6B7280" : "#DC2626"} />
       <circle cx="12" cy="12" r="5" fill="white" />
     </svg>
   );
@@ -86,9 +87,39 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
   }
 }
 
+/** How long the map box takes to change height; matches AdminMapStage. */
+const MAP_RESIZE_MS = 500;
+
+/** How far to zoom out when the map shrinks, so about the same area stays in view. */
+const COMPACT_ZOOM_OUT = 1.5;
+
+/** How close to go when a report is picked, matching the caregiver's page. */
+const SELECTED_ZOOM = 16;
+
+interface CameraView {
+  lng: number;
+  lat: number;
+  zoom: number;
+  pitch: number;
+  bearing: number;
+}
+
 // ─── Main component ──────────────────────────────────────────────────────────
 
-export default function AdminDashboardMap() {
+interface AdminDashboardMapProps {
+  /** The short strip above the reports list: just the pins, no search or stats. */
+  compact?: boolean;
+  /** Called when a pin is clicked in the strip, where a popup wouldn't fit. */
+  onSelectIncident?: (id: string) => void;
+  /** The report open in the list below the strip: zoom in on it. */
+  selected?: { id: string } | null;
+}
+
+export default function AdminDashboardMap({
+  compact = false,
+  onSelectIncident,
+  selected = null,
+}: AdminDashboardMapProps) {
   const { user } = useAuth();
   const mapRef = useRef<MapRef>(null);
   const { flyToLocation: flyTo, syncPitchToZoom } = useMapCamera(mapRef);
@@ -124,6 +155,107 @@ export default function AdminDashboardMap() {
       unsubUsers();
     };
   }, []);
+
+  // The map box is changing height. Zoom along with it so the map looks like it
+  // shrinks rather than gets cropped, and go back to the same view afterwards.
+  const wasCompact = useRef(compact);
+  const resizing = useRef(false);
+  const fullView = useRef<CameraView>({
+    lng: MAP_DEFAULTS.center[1],
+    lat: MAP_DEFAULTS.center[0],
+    zoom: MAP_DEFAULTS.zoom,
+    pitch: 0,
+    bearing: 0,
+  });
+  useEffect(() => {
+    if (wasCompact.current === compact) return;
+    wasCompact.current = compact;
+    setSelectedIncidentId(null);
+
+    const map = mapRef.current?.getMap();
+    if (!map) return;
+
+    const from: CameraView = {
+      ...map.getCenter(),
+      zoom: map.getZoom(),
+      pitch: map.getPitch(),
+      bearing: map.getBearing(),
+    };
+    // If they switched back mid-resize, this is a halfway view: keep the old one.
+    if (compact && !resizing.current) fullView.current = from;
+
+    const to: CameraView = compact
+      ? { ...fullView.current, zoom: fullView.current.zoom - COMPACT_ZOOM_OUT, pitch: 0, bearing: 0 }
+      : fullView.current;
+
+    // Move the camera by hand, one step per frame. MapLibre's own easeTo aims
+    // at the old map size, so it drifts off target when the map resizes
+    // underneath it; and left alone, the map only resizes every 50ms.
+    const duration = prefersReducedMotion() ? 0 : MAP_RESIZE_MS;
+    const startedAt = performance.now();
+    resizing.current = true;
+    let frame = requestAnimationFrame(function step() {
+      const elapsed = performance.now() - startedAt;
+      const t = duration === 0 ? 1 : Math.min(1, elapsed / duration);
+      const eased = t * t * (3 - 2 * t);
+      const mix = (key: keyof CameraView) => from[key] + (to[key] - from[key]) * eased;
+
+      map.resize();
+      map.jumpTo({
+        center: [mix("lng"), mix("lat")],
+        zoom: mix("zoom"),
+        pitch: mix("pitch"),
+        bearing: mix("bearing"),
+      });
+      map.redraw();
+
+      // A little extra, so the last resize lands after the box has settled.
+      if (elapsed < duration + 100) frame = requestAnimationFrame(step);
+      else resizing.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compact]);
+
+  // Zoom in on the report that's open in the list, and back out when it's closed
+  // or deleted.
+  const focused = compact
+    ? incidents.find((inc) => inc.id === selected?.id) ?? null
+    : null;
+  const focusedId = focused?.id ?? null;
+  const focusedLat = focused?.location.lat;
+  const focusedLng = focused?.location.lng;
+  const zoomedIn = useRef(false);
+  useEffect(() => {
+    if (!compact) {
+      zoomedIn.current = false;
+      return;
+    }
+    function move() {
+      if (focusedLat !== undefined && focusedLng !== undefined) {
+        zoomedIn.current = true;
+        flyTo(focusedLat, focusedLng, SELECTED_ZOOM);
+      } else if (zoomedIn.current) {
+        zoomedIn.current = false;
+        const { lng, lat, zoom } = fullView.current;
+        const overview = {
+          center: [lng, lat] as [number, number],
+          zoom: zoom - COMPACT_ZOOM_OUT,
+          pitch: 0,
+          bearing: 0,
+        };
+        const map = mapRef.current?.getMap();
+        if (prefersReducedMotion()) map?.jumpTo(overview);
+        else map?.flyTo({ ...overview, duration: 1500 });
+      }
+    }
+    if (!resizing.current) {
+      move();
+      return;
+    }
+    // Clicked while the map was still shrinking: let that finish first.
+    const timer = setTimeout(move, MAP_RESIZE_MS + 150);
+    return () => clearTimeout(timer);
+  }, [compact, selected, focusedId, focusedLat, focusedLng, flyTo]);
 
   // Fly the camera to a searched location, ending in the tilted 3D view.
   useEffect(() => {
@@ -218,6 +350,11 @@ export default function AdminDashboardMap() {
     }
   };
 
+  // Denied reports stay in the list but don't belong on the map, where they
+  // would look the same as approved ones.
+  const mappedIncidents = incidents.filter(
+    (inc) => inc.status !== "not_confirmed" || inc.id === focusedId
+  );
   const selectedIncident = incidents.find((inc) => inc.id === selectedIncidentId) ?? null;
 
   return (
@@ -227,33 +364,51 @@ export default function AdminDashboardMap() {
         initialViewState={{
           latitude: MAP_DEFAULTS.center[0],
           longitude: MAP_DEFAULTS.center[1],
-          zoom: MAP_DEFAULTS.zoom,
+          zoom: MAP_DEFAULTS.zoom - (compact ? COMPACT_ZOOM_OUT : 0),
         }}
         mapStyle={MAP_STYLE}
         style={{ width: "100%", height: "100%" }}
         maxPitch={TILTED_PITCH}
-        onClick={(e) => handleMapClick(e.lngLat.lat, e.lngLat.lng)}
-        onZoomEnd={syncPitchToZoom}
+        onClick={(e) => {
+          // Adding incidents is a Dashboard thing; the strip is for looking.
+          if (!compact) handleMapClick(e.lngLat.lat, e.lngLat.lng);
+        }}
+        onZoomEnd={() => {
+          if (!resizing.current) syncPitchToZoom();
+        }}
       >
         <NavigationControl position="top-left" showCompass visualizePitch />
 
         {/* Incident markers from Firestore */}
-        {incidents.map((inc) => (
+        {mappedIncidents.map((inc) => (
           <Marker
             key={inc.id}
             longitude={inc.location.lng}
             latitude={inc.location.lat}
             anchor="bottom"
+            // Reports made in one spot stack up; keep the open one on top.
+            style={{ zIndex: inc.id === focusedId ? 1 : 0 }}
             onClick={(e) => {
               e.originalEvent.stopPropagation();
-              setSelectedIncidentId(inc.id);
+              if (compact) onSelectIncident?.(inc.id);
+              else setSelectedIncidentId(inc.id);
             }}
           >
-            {inc.status === "under_review" ? <PendingPin /> : <IncidentPin />}
+            <div
+              className={`origin-bottom transition-transform duration-300 ${
+                inc.id === focusedId ? "scale-150" : ""
+              }`}
+            >
+              {inc.status === "under_review" ? (
+                <PendingPin />
+              ) : (
+                <IncidentPin denied={inc.status === "not_confirmed"} />
+              )}
+            </div>
           </Marker>
         ))}
 
-        {selectedIncident && (
+        {!compact && selectedIncident && (
           <Popup
             longitude={selectedIncident.location.lng}
             latitude={selectedIncident.location.lat}
@@ -296,7 +451,7 @@ export default function AdminDashboardMap() {
 
         {/* Admin's pending pin — local state only. Clicking it opens the
             type + description form; Submit saves as an approved incident. */}
-        {pendingPin && (
+        {!compact && pendingPin && (
           <Marker
             longitude={pendingPin.lng}
             latitude={pendingPin.lat}
@@ -310,7 +465,7 @@ export default function AdminDashboardMap() {
           </Marker>
         )}
 
-        {pendingPin && showPendingForm && (
+        {!compact && pendingPin && showPendingForm && (
           <Popup
             longitude={pendingPin.lng}
             latitude={pendingPin.lat}
@@ -372,7 +527,11 @@ export default function AdminDashboardMap() {
       {/* Search + stats. On phones it spans the map (leaving room on the left
           for the sidebar toggle) and the stats sit in one compact row; from
           lg up it is the original narrow column in the top-right corner. */}
-      <div className="absolute top-3 left-14 right-3 z-[1000] flex flex-col gap-2 lg:top-4 lg:left-auto lg:right-4 lg:w-72 lg:gap-3">
+      <div
+        className={`absolute top-3 left-14 right-3 z-[1000] flex flex-col gap-2 transition-[opacity,visibility] duration-300 lg:top-4 lg:left-auto lg:right-4 lg:w-72 lg:gap-3 ${
+          compact ? "invisible opacity-0" : "visible opacity-100"
+        }`}
+      >
         {/* Address search */}
         <div ref={dropdownRef}>
           <div className="flex items-center bg-white rounded-wenav shadow-md px-4 py-3">
@@ -440,7 +599,7 @@ export default function AdminDashboardMap() {
       </div>
 
       {/* Instructions overlay */}
-      {!pendingPin && (
+      {!compact && !pendingPin && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] w-[calc(100%-2rem)] max-w-md bg-white/90 backdrop-blur-sm rounded-wenav px-4 py-2 shadow-sm">
           <p className="text-xs text-gray-500 text-center">
             Click anywhere on the map to add an incident, then click the pin to set type + description

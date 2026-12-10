@@ -27,6 +27,8 @@ export interface Incident {
   address: string;
   description: string;
   reportedAt: string;
+  /** `reportedAt` as epoch ms, for sorting. Missing until the server sets it. */
+  reportedAtMs?: number;
   reportedBy: string;
   verificationNote?: string;
   lastUpdated?: string;

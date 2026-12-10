@@ -28,6 +28,7 @@ import {
   LiveLocation,
   TrackedUser,
 } from "@/lib/types";
+import { sortByReported } from "@/lib/incidentOrder";
 import { latestWalkSegments, TrackPoint } from "@/lib/walkRoute";
 
 // ─── Timestamp helpers ────────────────────────────────────────────────────────
@@ -66,6 +67,7 @@ function docToIncident(id: string, data: Record<string, any>): Incident {
     address: data.address ?? "",
     description: data.description ?? "",
     reportedAt: formatTimestamp(data.reportedAt as Timestamp),
+    reportedAtMs: (data.reportedAt as Timestamp | undefined)?.toDate().getTime(),
     reportedBy: data.reportedBy ?? "",
     verificationNote: data.verificationNote ?? "",
     lastUpdated: formatTimestampShort(data.lastUpdated as Timestamp),
@@ -104,10 +106,8 @@ export function subscribeToUserIncidents(
     where("reportedBy", "==", userId)
   );
   return onSnapshot(q, (snap) => {
-    const incidents = snap.docs
-      .map((d) => docToIncident(d.id, d.data()))
-      .sort((a, b) => b.reportedAt.localeCompare(a.reportedAt));
-    callback(incidents);
+    const incidents = snap.docs.map((d) => docToIncident(d.id, d.data()));
+    callback(sortByReported(incidents, "newest"));
   });
 }
 
@@ -167,7 +167,7 @@ export async function updateIncidentStatus(
 }
 
 export async function createIncident(
-  data: Omit<Incident, "id" | "reportedAt" | "lastUpdated">
+  data: Omit<Incident, "id" | "reportedAt" | "reportedAtMs" | "lastUpdated">
 ): Promise<string> {
   const ref = await addDoc(collection(db, "incidents"), {
     ...data,
