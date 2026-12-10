@@ -37,9 +37,20 @@ jest.mock("react-map-gl/maplibre", () => {
         {
           children,
           onClick,
-        }: { children?: React.ReactNode; onClick?: (e: unknown) => void },
+          onLoad,
+        }: {
+          children?: React.ReactNode;
+          onClick?: (e: unknown) => void;
+          onLoad?: () => void;
+        },
         ref: React.Ref<{ flyTo: (opts: unknown) => void }>
       ) => {
+        // The real map fires onLoad once its style and first tiles are in;
+        // the component waits for it before showing pins.
+        ReactActual.useEffect(() => {
+          onLoad?.();
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, []);
         ReactActual.useImperativeHandle(ref, () => ({
           flyTo: mockFlyTo,
           easeTo: mockEaseTo,

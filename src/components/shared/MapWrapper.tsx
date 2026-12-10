@@ -21,6 +21,8 @@ import { MAP_DEFAULTS } from "@/lib/constants";
 import { MAP_STYLE, TILTED_PITCH } from "@/lib/mapStyle";
 import { useMapCamera } from "@/lib/useMapCamera";
 import type { Coordinate, HighRiskArea, TrackedUser } from "@/lib/types";
+import MapPopupCard from "@/components/shared/MapPopupCard";
+import DropIn, { useDropDelays } from "@/components/shared/DropIn";
 
 type HistoryPoint = NonNullable<TrackedUser["history"]>[number];
 
@@ -106,6 +108,23 @@ export default function MapWrapper({
   const { flyToLocation: flyTo, syncPitchToZoom } = useMapCamera(mapRef);
   const [openPopup, setOpenPopup] = useState<OpenPopup>(null);
 
+  // Markers fall in from the sky once the map has drawn, one after another;
+  // any that show up later (a newly linked user, a new stop) fall on their own.
+  const [mapReady, setMapReady] = useState(false);
+  const dropDelay = useDropDelays(
+    [
+      ...riskAreas.map((area) => `risk:${area.id}`),
+      ...people.map((person) => `person:${person.id}`),
+      ...(selectedLocation ? ["selected"] : []),
+      ...historyPoints.map((point) => `history:${point.id}`),
+    ],
+    mapReady
+  );
+  const drop = (key: string, marker: ReactNode) => {
+    const delay = dropDelay(key);
+    return delay == null ? marker : <DropIn delayMs={delay}>{marker}</DropIn>;
+  };
+
   // Callers build `flyToLocation` as a fresh array literal each render, so key
   // the effect on the coordinates themselves — otherwise the camera re-flies on
   // every unrelated state change.
@@ -178,7 +197,10 @@ export default function MapWrapper({
           scrollZoom={scrollWheelZoom}
           maxPitch={TILTED_PITCH}
           onZoomEnd={syncPitchToZoom}
-          onLoad={(event) => onLoad?.(event.target)}
+          onLoad={(event) => {
+            setMapReady(true);
+            onLoad?.(event.target);
+          }}
         >
           <NavigationControl position={zoomPosition} showCompass visualizePitch />
 
@@ -199,7 +221,7 @@ export default function MapWrapper({
           )}
 
           {/* High-risk areas */}
-          {riskAreas.map((area) => (
+          {mapReady && riskAreas.map((area) => (
             <Marker
               key={area.id}
               longitude={area.lng}
@@ -210,12 +232,15 @@ export default function MapWrapper({
                 setOpenPopup({ kind: "risk", id: area.id });
               }}
             >
-              <span className="block h-5 w-5 cursor-pointer rounded-full border-[3px] border-[#3388ff] bg-[#3388ff]/20" />
+              {drop(
+                `risk:${area.id}`,
+                <span className="block h-5 w-5 cursor-pointer rounded-full border-[3px] border-[#3388ff] bg-[#3388ff]/20" />
+              )}
             </Marker>
           ))}
 
           {/* Recorded stops along the route */}
-          {historyPoints.map((point) => (
+          {mapReady && historyPoints.map((point) => (
             <Marker
               key={point.id}
               longitude={point.location.lng}
@@ -226,13 +251,16 @@ export default function MapWrapper({
                 setOpenPopup({ kind: "history", id: point.id });
               }}
             >
-              <span className="block h-3 w-3 cursor-pointer rounded-full border-2 border-[#7c3aed] bg-[#a78bfa]/85" />
+              {drop(
+                `history:${point.id}`,
+                <span className="block h-3 w-3 cursor-pointer rounded-full border-2 border-[#7c3aed] bg-[#a78bfa]/85" />
+              )}
             </Marker>
           ))}
 
           {/* Paired people. A stale pin still shows — it is the last place
               they were seen, which is more useful than no pin at all. */}
-          {people.map((person) => (
+          {mapReady && people.map((person) => (
             <Marker
               key={person.id}
               longitude={person.location.lng}
@@ -243,18 +271,21 @@ export default function MapWrapper({
                 setOpenPopup({ kind: "person", id: person.id });
               }}
             >
-              <span
-                className={`block h-5 w-5 cursor-pointer rounded-full border-2 ${
-                  person.live
-                    ? "border-[#5C00F2] bg-[#5C00F2]/35"
-                    : "border-gray-400 bg-gray-400/30"
-                }`}
-              />
+              {drop(
+                `person:${person.id}`,
+                <span
+                  className={`block h-5 w-5 cursor-pointer rounded-full border-2 ${
+                    person.live
+                      ? "border-[#5C00F2] bg-[#5C00F2]/35"
+                      : "border-gray-400 bg-gray-400/30"
+                  }`}
+                />
+              )}
             </Marker>
           ))}
 
           {/* Current location of the selected user / incident */}
-          {selectedLocation && (
+          {mapReady && selectedLocation && (
             <Marker
               longitude={selectedLocation.lng}
               latitude={selectedLocation.lat}
@@ -264,7 +295,10 @@ export default function MapWrapper({
                 setOpenPopup({ kind: "selected" });
               }}
             >
-              <span className="block h-5 w-5 cursor-pointer rounded-full border-2 border-[#ef4444] bg-[#ef4444]/35" />
+              {drop(
+                "selected",
+                <span className="block h-5 w-5 cursor-pointer rounded-full border-2 border-[#ef4444] bg-[#ef4444]/35" />
+              )}
             </Marker>
           )}
 
@@ -273,16 +307,25 @@ export default function MapWrapper({
               longitude={openPerson.location.lng}
               latitude={openPerson.location.lat}
               anchor="bottom"
+              offset={14}
               closeOnClick={false}
               onClose={() => setOpenPopup(null)}
             >
-              <span className="font-semibold">{openPerson.name}</span>
-              <br />
-              {openPerson.live
-                ? "Walking now"
-                : `Last known location${
-                    openPerson.lastUpdated ? ` · ${openPerson.lastUpdated}` : ""
-                  }`}
+              <MapPopupCard
+                status={
+                  openPerson.live
+                    ? { label: "Walking now", tone: "purple", pulse: true }
+                    : { label: "Offline", tone: "gray" }
+                }
+                title={openPerson.name}
+                meta={
+                  openPerson.live
+                    ? undefined
+                    : `Last known location${
+                        openPerson.lastUpdated ? ` · ${openPerson.lastUpdated}` : ""
+                      }`
+                }
+              />
             </Popup>
           )}
 
@@ -291,10 +334,14 @@ export default function MapWrapper({
               longitude={openRiskArea.lng}
               latitude={openRiskArea.lat}
               anchor="bottom"
+              offset={14}
               closeOnClick={false}
               onClose={() => setOpenPopup(null)}
             >
-              {openRiskArea.label}
+              <MapPopupCard
+                status={{ label: "High-risk area", tone: "blue" }}
+                title={openRiskArea.label}
+              />
             </Popup>
           )}
 
@@ -303,10 +350,11 @@ export default function MapWrapper({
               longitude={openHistoryPoint.location.lng}
               latitude={openHistoryPoint.location.lat}
               anchor="bottom"
+              offset={10}
               closeOnClick={false}
               onClose={() => setOpenPopup(null)}
             >
-              {openHistoryPoint.title}
+              <MapPopupCard title={openHistoryPoint.title} />
             </Popup>
           )}
 
@@ -315,10 +363,15 @@ export default function MapWrapper({
               longitude={selectedLocation.lng}
               latitude={selectedLocation.lat}
               anchor="bottom"
+              offset={14}
               closeOnClick={false}
               onClose={() => setOpenPopup(null)}
             >
-              {selectedLocationLabel}
+              {/* Labels come as "What · when", e.g. "Last known location · Oct 7". */}
+              <MapPopupCard
+                title={selectedLocationLabel.split(" · ")[0]}
+                meta={selectedLocationLabel.split(" · ").slice(1).join(" · ") || undefined}
+              />
             </Popup>
           )}
 

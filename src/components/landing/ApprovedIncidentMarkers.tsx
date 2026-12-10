@@ -8,6 +8,8 @@ import { prefersReducedMotion, useMapCamera } from "@/lib/useMapCamera";
 import { MAP_DEFAULTS } from "@/lib/constants";
 import { TILT_ZOOM_THRESHOLD } from "@/lib/mapStyle";
 import { tourSignal } from "@/lib/tourSignal";
+import MapPopupCard from "@/components/shared/MapPopupCard";
+import DropIn, { useDropDelays, useMapReady } from "@/components/shared/DropIn";
 
 /** A camera position to come back to. */
 interface CameraView {
@@ -51,6 +53,13 @@ export default function ApprovedIncidentMarkers({ incidents }: { incidents: Publ
   const mapRef = useRef<MapRef | null>(null);
   mapRef.current = map ?? null;
   const { flyToLocation } = useMapCamera(mapRef);
+
+  // Pins fall in from the sky once the map has drawn.
+  const mapReady = useMapReady();
+  const dropDelay = useDropDelays(
+    incidents.map((inc) => inc.id),
+    mapReady
+  );
 
   // Where to go when the visitor hits "Zoom out". Set on the first pin click
   // and kept through any further ones, so one click takes you all the way back.
@@ -99,7 +108,7 @@ export default function ApprovedIncidentMarkers({ incidents }: { incidents: Publ
 
   return (
     <>
-      {incidents.map((inc) => (
+      {mapReady && incidents.map((inc) => (
         <Marker
           key={inc.id}
           longitude={inc.location.lng}
@@ -110,7 +119,13 @@ export default function ApprovedIncidentMarkers({ incidents }: { incidents: Publ
             selectIncident(inc);
           }}
         >
-          <PinIcon />
+          {dropDelay(inc.id) == null ? (
+            <PinIcon />
+          ) : (
+            <DropIn delayMs={dropDelay(inc.id) ?? 0}>
+              <PinIcon />
+            </DropIn>
+          )}
         </Marker>
       ))}
 
@@ -123,13 +138,11 @@ export default function ApprovedIncidentMarkers({ incidents }: { incidents: Publ
           closeOnClick={false}
           onClose={() => setOpenId(null)}
         >
-          <div className="min-w-[160px]">
-            <p className="font-semibold text-sm text-gray-800">{TYPE_LABELS[openIncident.type]}</p>
-            {openIncident.address && (
-              <p className="text-xs text-gray-500 mt-0.5 leading-snug">{openIncident.address}</p>
-            )}
-            <p className="text-xs text-gray-400 mt-1">{openIncident.reportedAt}</p>
-          </div>
+          <MapPopupCard
+            title={TYPE_LABELS[openIncident.type]}
+            subtitle={openIncident.address || undefined}
+            meta={openIncident.reportedAt}
+          />
         </Popup>
       )}
 

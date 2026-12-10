@@ -95,3 +95,211 @@ body {
 #home .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
   background-color: transparent;
 }
+
+/* Admin map: incident pins fall in from the sky when they first appear, on
+   load and as new reports arrive live. The pin speeds up as it falls,
+   stretches a little in flight, squashes on impact and bounces twice before it
+   settles. Its tip stays the anchor, so every scale works from the bottom. A
+   shadow on the ground grows as the pin comes down, then fades once it lands.
+   --drop-delay staggers pins on first load. */
+@keyframes pin-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-60vh) scale(0.92, 1.12);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  12% {
+    opacity: 1;
+  }
+  58% {
+    transform: translateY(0) scale(1.2, 0.78);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  72% {
+    transform: translateY(-16px) scale(0.94, 1.07);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  82% {
+    transform: translateY(0) scale(1.08, 0.92);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  91% {
+    transform: translateY(-4px) scale(0.99, 1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pin-drop-shadow {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.2);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  58% {
+    opacity: 0.45;
+    transform: translateX(-50%) scale(1.25);
+  }
+  80% {
+    opacity: 0.3;
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+.pin-drop {
+  position: relative;
+}
+
+.pin-drop-body {
+  transform-origin: bottom center;
+  animation: pin-drop 950ms var(--drop-delay, 0ms) both;
+}
+
+.pin-drop-shadow {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  width: 18px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  filter: blur(1px);
+  opacity: 0;
+  pointer-events: none;
+  animation: pin-drop-shadow 950ms var(--drop-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-drop-body {
+    animation: none;
+  }
+  .pin-drop-shadow {
+    display: none;
+  }
+}
+
+/* Reports list: a report that arrives while the page is open drops into its
+   row from above, bounces once, and stays lightly highlighted for a moment so
+   it's easy to spot. */
+@keyframes report-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-40px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  78% {
+    transform: translateY(-6px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes report-highlight {
+  from {
+    background-color: rgb(254 243 199);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.report-drop {
+  animation:
+    report-drop 650ms both,
+    report-highlight 2.5s ease-out 0.4s backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-drop {
+    animation: report-highlight 2.5s ease-out backwards;
+  }
+}
+
+/* Map popups, on every map: a rounded card with a soft shadow, a small round
+   close button, and a quick fade-up when it opens. What goes inside comes
+   from MapPopupCard. */
+.maplibregl-popup-content {
+  padding: 12px 34px 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgb(15 23 42 / 6%);
+  background: #fff;
+  box-shadow:
+    0 10px 30px -8px rgb(15 23 42 / 22%),
+    0 2px 6px rgb(15 23 42 / 6%);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #0d0d0d;
+  animation: map-popup-in 160ms ease-out;
+}
+
+.maplibregl-popup-close-button {
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0 0 2px;
+  border-radius: 9999px;
+  font-size: 17px;
+  line-height: 1;
+  color: #9ca3af;
+  transition: background-color 150ms, color 150ms;
+}
+
+.maplibregl-popup-close-button:hover {
+  background-color: #f3f4f6;
+  color: #374151;
+}
+
+.maplibregl-popup-close-button:focus-visible {
+  outline: 2px solid #5c00f2;
+  outline-offset: 1px;
+}
+
+/* A smaller tip, the same white as the card. */
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-width: 7px 7px 0;
+  border-top-color: #fff;
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-width: 0 7px 7px;
+  border-bottom-color: #fff;
+}
+
+@keyframes map-popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maplibregl-popup-content {
+    animation: none;
+  }
+}

@@ -271,6 +271,28 @@ export default function IncidentReports({
 
   // Use live Firestore data when available, otherwise fall back to mocks
   const usingLive = liveIncidents.length > 0;
+
+  // Reports that arrive while the page is open drop into the list, the way
+  // their pins drop onto the map. The first batch is already there, so it
+  // doesn't; a row only drops within a moment of arriving, so changing the
+  // filters later doesn't replay it.
+  const seenIds = useRef<Set<string> | null>(null);
+  const arrivedAt = useRef<Map<string, number>>(new Map());
+  if (usingLive) {
+    if (!seenIds.current) {
+      seenIds.current = new Set(liveIncidents.map((inc) => inc.id));
+    } else {
+      for (const inc of liveIncidents) {
+        if (seenIds.current.has(inc.id)) continue;
+        seenIds.current.add(inc.id);
+        arrivedAt.current.set(inc.id, Date.now());
+      }
+    }
+  }
+  const justArrived = (id: string) => {
+    const at = arrivedAt.current.get(id);
+    return at !== undefined && Date.now() - at < 1500;
+  };
   const displayIncidents: MockIncident[] = useMemo(
     () => (usingLive ? liveIncidents.map(firestoreToDisplay) : mockIncidents),
     [usingLive, liveIncidents, mockIncidents]
@@ -414,7 +436,11 @@ export default function IncidentReports({
         {visibleIncidents.map((incident) => {
           const isExpanded = expandedId === incident.id;
           return (
-            <div key={incident.id} id={`report-${incident.id}`} className="border-b border-gray-50 last:border-0">
+            <div
+              key={incident.id}
+              id={`report-${incident.id}`}
+              className={`border-b border-gray-50 last:border-0 ${justArrived(incident.id) ? "report-drop" : ""}`}
+            >
               {/* Main row */}
               <div
                 className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_13rem] gap-4 px-6 py-4 items-center hover:bg-gray-50/50 cursor-pointer"

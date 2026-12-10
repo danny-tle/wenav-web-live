@@ -15,6 +15,8 @@ import {
   updateIncidentStatus,
 } from "@/lib/firestore";
 import { Incident } from "@/lib/types";
+import MapPopupCard from "@/components/shared/MapPopupCard";
+import DropIn, { useDropDelays } from "@/components/shared/DropIn";
 
 interface NominatimResult {
   place_id: number;
@@ -137,6 +139,12 @@ export default function AdminDashboardMap({
   const [pendingType, setPendingType] = useState<Incident["type"]>("blocked_path");
   const [pendingDescription, setPendingDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Pins fall in from the sky: all of them, one after another, once the map
+  // has drawn, and then each new report as it arrives. The admin's own new
+  // incident skips it, since its black pin already dropped where the red one lands.
+  const [mapReady, setMapReady] = useState(false);
+  const skipDropAt = useRef<string | null>(null);
 
   // Search state
   const [query, setQuery] = useState("");
@@ -331,6 +339,7 @@ export default function AdminDashboardMap({
     if (!pendingPin || submitting) return;
     setSubmitting(true);
     try {
+      skipDropAt.current = `${pendingPin.lat},${pendingPin.lng}`;
       const address = await reverseGeocode(pendingPin.lat, pendingPin.lng);
       await createIncident({
         type: pendingType,
@@ -357,6 +366,18 @@ export default function AdminDashboardMap({
   );
   const selectedIncident = incidents.find((inc) => inc.id === selectedIncidentId) ?? null;
 
+  const dropDelay = useDropDelays(
+    mappedIncidents.map((inc) => inc.id),
+    mapReady,
+    (id) => {
+      const inc = mappedIncidents.find((i) => i.id === id);
+      const ownPin =
+        !!inc && skipDropAt.current === `${inc.location.lat},${inc.location.lng}`;
+      if (ownPin) skipDropAt.current = null;
+      return ownPin;
+    }
+  );
+
   return (
     <div className="admin-map h-full w-full relative">
       <MapGL
@@ -373,6 +394,7 @@ export default function AdminDashboardMap({
           // Adding incidents is a Dashboard thing; the strip is for looking.
           if (!compact) handleMapClick(e.lngLat.lat, e.lngLat.lng);
         }}
+        onLoad={() => setMapReady(true)}
         onZoomEnd={() => {
           if (!resizing.current) syncPitchToZoom();
         }}
@@ -380,7 +402,7 @@ export default function AdminDashboardMap({
         <NavigationControl position="top-left" showCompass visualizePitch />
 
         {/* Incident markers from Firestore */}
-        {mappedIncidents.map((inc) => (
+        {mapReady && mappedIncidents.map((inc) => (
           <Marker
             key={inc.id}
             longitude={inc.location.lng}
@@ -399,11 +421,16 @@ export default function AdminDashboardMap({
                 inc.id === focusedId ? "scale-150" : ""
               }`}
             >
-              {inc.status === "under_review" ? (
-                <PendingPin />
-              ) : (
-                <IncidentPin denied={inc.status === "not_confirmed"} />
-              )}
+              {(() => {
+                const pin =
+                  inc.status === "under_review" ? (
+                    <PendingPin />
+                  ) : (
+                    <IncidentPin denied={inc.status === "not_confirmed"} />
+                  );
+                const delay = dropDelay(inc.id);
+                return delay == null ? pin : <DropIn delayMs={delay}>{pin}</DropIn>;
+              })()}
             </div>
           </Marker>
         ))}
@@ -413,39 +440,40 @@ export default function AdminDashboardMap({
             longitude={selectedIncident.location.lng}
             latitude={selectedIncident.location.lat}
             anchor="bottom"
-            offset={32}
+            offset={36}
             closeOnClick={false}
             onClose={() => setSelectedIncidentId(null)}
           >
-            <div className="text-sm min-w-[180px]">
-              <p className="font-semibold">{TYPE_LABEL[selectedIncident.type]}</p>
-              <p className="text-gray-500 text-xs mt-0.5">{selectedIncident.address}</p>
-              <p className="text-gray-400 text-xs mt-0.5">{selectedIncident.reportedAt}</p>
-              {selectedIncident.description && (
-                <p className="text-gray-500 text-xs mt-1 italic">&ldquo;{selectedIncident.description}&rdquo;</p>
-              )}
+            <MapPopupCard
+              status={
+                selectedIncident.status === "under_review"
+                  ? { label: "Pending", tone: "amber" }
+                  : selectedIncident.status === "approved"
+                    ? { label: "Approved", tone: "green" }
+                    : { label: "Denied", tone: "red" }
+              }
+              title={TYPE_LABEL[selectedIncident.type]}
+              subtitle={selectedIncident.address}
+              meta={selectedIncident.reportedAt}
+              note={selectedIncident.description || undefined}
+            >
               {selectedIncident.status === "under_review" && (
-                <div className="flex gap-2 mt-3">
-                  <button
-                    onClick={() => updateIncidentStatus(selectedIncident.id, "approved")}
-                    className="flex-1 px-2 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded hover:bg-emerald-700 transition-colors"
-                  >
-                    Approve
-                  </button>
+                <div className="flex gap-2">
                   <button
                     onClick={() => updateIncidentStatus(selectedIncident.id, "not_confirmed")}
-                    className="flex-1 px-2 py-1.5 bg-red-500 text-white text-xs font-semibold rounded hover:bg-red-600 transition-colors"
+                    className="flex-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50"
                   >
                     Deny
                   </button>
+                  <button
+                    onClick={() => updateIncidentStatus(selectedIncident.id, "approved")}
+                    className="flex-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                  >
+                    Approve
+                  </button>
                 </div>
               )}
-              {selectedIncident.status !== "under_review" && (
-                <p className={`text-xs font-semibold mt-2 ${selectedIncident.status === "approved" ? "text-emerald-600" : "text-red-500"}`}>
-                  {selectedIncident.status === "approved" ? "Approved" : "Denied"}
-                </p>
-              )}
-            </div>
+            </MapPopupCard>
           </Popup>
         )}
 
@@ -461,7 +489,10 @@ export default function AdminDashboardMap({
               setShowPendingForm(true);
             }}
           >
-            <PendingPin />
+            {/* Keyed by spot, so moving the pin drops it again. */}
+            <DropIn key={`${pendingPin.lat},${pendingPin.lng}`}>
+              <PendingPin />
+            </DropIn>
           </Marker>
         )}
 
@@ -470,20 +501,20 @@ export default function AdminDashboardMap({
             longitude={pendingPin.lng}
             latitude={pendingPin.lat}
             anchor="bottom"
-            offset={32}
+            offset={36}
             closeOnClick={false}
             onClose={cancelPin}
           >
             <div className="min-w-[220px]">
-              <p className="font-semibold text-sm mb-2">New Incident</p>
+              <p className="font-semibold text-sm mb-3">New Incident</p>
 
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
                 Type
               </label>
               <select
                 value={pendingType}
                 onChange={(e) => setPendingType(e.target.value as Incident["type"])}
-                className="w-full px-2 py-1.5 text-sm border rounded mb-3 outline-none focus:border-wenav-purple"
+                className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm mb-3 outline-none focus:border-wenav-purple focus:ring-2 focus:ring-wenav-purple/15"
               >
                 {TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -492,7 +523,7 @@ export default function AdminDashboardMap({
                 ))}
               </select>
 
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
                 Description <span className="font-normal normal-case text-gray-400">(optional)</span>
               </label>
               <textarea
@@ -500,21 +531,21 @@ export default function AdminDashboardMap({
                 onChange={(e) => setPendingDescription(e.target.value)}
                 placeholder="Describe the hazard..."
                 rows={2}
-                className="w-full px-2 py-1.5 text-sm border rounded mb-3 outline-none focus:border-wenav-purple resize-none"
+                className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-sm mb-3 outline-none focus:border-wenav-purple focus:ring-2 focus:ring-wenav-purple/15 resize-none"
               />
 
               <div className="flex gap-2">
                 <button
                   onClick={submitPin}
                   disabled={submitting}
-                  className="flex-1 px-3 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? "Saving…" : "Submit"}
                 </button>
                 <button
                   onClick={cancelPin}
                   disabled={submitting}
-                  className="flex-1 px-3 py-1.5 bg-gray-200 text-gray-600 text-xs font-semibold rounded hover:bg-gray-300 disabled:opacity-50"
+                  className="flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
