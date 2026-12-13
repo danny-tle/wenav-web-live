@@ -33,6 +33,8 @@ jest.mock("next/navigation", () => ({
 jest.mock("lucide-react", () => ({
   Mail: () => <svg data-testid="mail-icon" />,
   Lock: () => <svg data-testid="lock-icon" />,
+  Eye: () => <svg data-testid="eye-icon" />,
+  EyeOff: () => <svg data-testid="eye-off-icon" />,
 }));
 
 describe("Login page links", () => {

@@ -20,6 +20,8 @@ jest.mock("lucide-react", () => ({
   User: () => <svg data-testid="user-icon" />,
   Mail: () => <svg data-testid="mail-icon" />,
   Lock: () => <svg data-testid="lock-icon" />,
+  Eye: () => <svg data-testid="eye-icon" />,
+  EyeOff: () => <svg data-testid="eye-off-icon" />,
 }));
 
 const mockSignup = jest.fn().mockResolvedValue(undefined);
@@ -39,8 +41,8 @@ describe("Signup page", () => {
   it("renders the form with all fields", () => {
     render(<SignupPage />);
     expect(screen.getByText("Create account")).toBeInTheDocument();
-    expect(screen.getByLabelText("Name*")).toBeInTheDocument();
-    expect(screen.getByLabelText("Email ID*")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email ID")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
     expect(screen.getByText("I agree with terms & conditions")).toBeInTheDocument();
     expect(screen.getByText("Verify your email")).toBeInTheDocument();
@@ -60,8 +62,8 @@ describe("Signup page", () => {
     const user = userEvent.setup();
     render(<SignupPage />);
 
-    await user.type(screen.getByLabelText("Name*"), "Danny");
-    await user.type(screen.getByLabelText("Email ID*"), "danny@test.com");
+    await user.type(screen.getByLabelText("Name"), "Danny");
+    await user.type(screen.getByLabelText("Email ID"), "danny@test.com");
     await user.type(screen.getByLabelText("Password"), "short");
     await user.click(screen.getByText("I agree with terms & conditions"));
     await user.click(screen.getByText("Verify your email"));
@@ -74,8 +76,8 @@ describe("Signup page", () => {
     const user = userEvent.setup();
     render(<SignupPage />);
 
-    await user.type(screen.getByLabelText("Name*"), "Danny");
-    await user.type(screen.getByLabelText("Email ID*"), "danny@test.com");
+    await user.type(screen.getByLabelText("Name"), "Danny");
+    await user.type(screen.getByLabelText("Email ID"), "danny@test.com");
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByText("Verify your email"));
 
@@ -87,8 +89,8 @@ describe("Signup page", () => {
     const user = userEvent.setup();
     render(<SignupPage />);
 
-    await user.type(screen.getByLabelText("Name*"), "Danny");
-    await user.type(screen.getByLabelText("Email ID*"), "danny@test.com");
+    await user.type(screen.getByLabelText("Name"), "Danny");
+    await user.type(screen.getByLabelText("Email ID"), "danny@test.com");
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByText("I agree with terms & conditions"));
     await user.click(screen.getByText("Verify your email"));

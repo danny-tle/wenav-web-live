@@ -70,7 +70,14 @@ export default function ForgotPasswordPage() {
                 Password reset link sent to{" "}
                 <span className="font-semibold">{email}</span>. Check your inbox.
               </p>
-
+              <div className="pt-2">
+                <Link
+                  href="/login"
+                  className="text-sm text-gray-400 hover:text-gray-600"
+                >
+                  ← Back to login
+                </Link>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-8">
