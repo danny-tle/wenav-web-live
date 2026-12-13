@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import IncidentsPage from "@/app/dashboard/incidents/page";
 import { Incident } from "@/lib/types";
@@ -8,12 +8,34 @@ jest.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: { uid: "user-123" } }),
 }));
 
-const mockSubscribeToIncidents = jest.fn();
+// The map is loaded with next/dynamic and needs a browser canvas, so the
+// tests swap it for a plain placeholder.
+jest.mock("next/dynamic", () => () => {
+  const MapStub = () => <div data-testid="map" />;
+  return MapStub;
+});
+
+const mockSubscribeToUserIncidents = jest.fn();
 const mockCreateIncident = jest.fn();
 jest.mock("@/lib/firestore", () => ({
-  subscribeToIncidents: (...args: unknown[]) => mockSubscribeToIncidents(...args),
+  subscribeToUserIncidents: (...args: unknown[]) => mockSubscribeToUserIncidents(...args),
   createIncident: (...args: unknown[]) => mockCreateIncident(...args),
 }));
+
+/** Makes the Firestore subscription hand the page these incidents. */
+function withIncidents(incidents: Incident[]) {
+  mockSubscribeToUserIncidents.mockImplementation(
+    (_userId: string, cb: (i: Incident[]) => void) => {
+      cb(incidents);
+      return jest.fn();
+    }
+  );
+}
+
+/** The table row for an incident, found by its address. */
+function rowFor(address: string) {
+  return screen.getByRole("button", { name: new RegExp(address) });
+}
 
 const mockGetCurrentPosition = jest.fn();
 Object.defineProperty(global.navigator, "geolocation", {
@@ -59,18 +81,15 @@ function mockReverseGeocode(displayName = "123 Main St, Salt Lake City, UT") {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-    cb([]);
-    return jest.fn();
-  });
+  withIncidents([]);
   mockCreateIncident.mockResolvedValue("new-inc-id");
   mockReverseGeocode();
 });
 
 describe("IncidentsPage — initial render", () => {
-  it("renders the Incident History heading", () => {
+  it("renders the incident count heading", () => {
     render(<IncidentsPage />);
-    expect(screen.getByText("Incident History")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Total Incidents 0" })).toBeInTheDocument();
   });
 
   it("renders the Report Incident button", () => {
@@ -80,14 +99,14 @@ describe("IncidentsPage — initial render", () => {
 
   it("shows empty state when the user has no incidents", () => {
     render(<IncidentsPage />);
-    expect(screen.getByText("No incidents reported")).toBeInTheDocument();
+    expect(screen.getByText("No incidents found")).toBeInTheDocument();
   });
 
   it("subscribes to incidents on mount and unsubscribes on unmount", () => {
     const unsub = jest.fn();
-    mockSubscribeToIncidents.mockReturnValue(unsub);
+    mockSubscribeToUserIncidents.mockReturnValue(unsub);
     const { unmount } = render(<IncidentsPage />);
-    expect(mockSubscribeToIncidents).toHaveBeenCalledTimes(1);
+    expect(mockSubscribeToUserIncidents).toHaveBeenCalledTimes(1);
     unmount();
     expect(unsub).toHaveBeenCalled();
   });
@@ -95,65 +114,45 @@ describe("IncidentsPage — initial render", () => {
 
 describe("IncidentsPage — incident history table", () => {
   it("shows a user's own incidents in the table", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ address: "456 Oak Ave" })]);
-      return jest.fn();
-    });
+    withIncidents([makeIncident({ address: "456 Oak Ave" })]);
     render(<IncidentsPage />);
     expect(screen.getByText("456 Oak Ave")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Total Incidents 1" })).toBeInTheDocument();
   });
 
-  it("does not show incidents belonging to other users", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ reportedBy: "other-user", address: "Secret St" })]);
-      return jest.fn();
-    });
+  // Other people's reports are filtered out by the Firestore query itself,
+  // so the page must ask only for the signed-in user's incidents.
+  it("only asks Firestore for the signed-in user's incidents", () => {
     render(<IncidentsPage />);
-    expect(screen.queryByText("Secret St")).not.toBeInTheDocument();
-    expect(screen.getByText("No incidents reported")).toBeInTheDocument();
+    expect(mockSubscribeToUserIncidents).toHaveBeenCalledWith("user-123", expect.any(Function));
   });
 
   it("shows the correct type label", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ type: "construction" })]);
-      return jest.fn();
-    });
+    withIncidents([makeIncident({ type: "construction" })]);
     render(<IncidentsPage />);
-    expect(screen.getByText("Under Construction")).toBeInTheDocument();
+    expect(within(rowFor("123 Main St")).getByText("Under Construction")).toBeInTheDocument();
   });
 
   it("shows Approved status badge", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ status: "approved" })]);
-      return jest.fn();
-    });
+    withIncidents([makeIncident({ status: "approved" })]);
     render(<IncidentsPage />);
-    expect(screen.getByText("Approved")).toBeInTheDocument();
+    expect(within(rowFor("123 Main St")).getByText("Approved")).toBeInTheDocument();
   });
 
-  it("shows Under Review status badge", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ status: "under_review" })]);
-      return jest.fn();
-    });
+  it("shows In process status badge for reports under review", () => {
+    withIncidents([makeIncident({ status: "under_review" })]);
     render(<IncidentsPage />);
-    expect(screen.getByText("Under Review")).toBeInTheDocument();
+    expect(within(rowFor("123 Main St")).getByText("In process")).toBeInTheDocument();
   });
 
-  it("shows Not Confirmed status badge", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ status: "not_confirmed" })]);
-      return jest.fn();
-    });
+  it("shows Not confirmed status badge", () => {
+    withIncidents([makeIncident({ status: "not_confirmed" })]);
     render(<IncidentsPage />);
-    expect(screen.getByText("Not Confirmed")).toBeInTheDocument();
+    expect(within(rowFor("123 Main St")).getByText("Not confirmed")).toBeInTheDocument();
   });
 
   it("shows the reported date in the table", () => {
-    mockSubscribeToIncidents.mockImplementation((cb: (i: Incident[]) => void) => {
-      cb([makeIncident({ reportedAt: "March 5, 2026" })]);
-      return jest.fn();
-    });
+    withIncidents([makeIncident({ reportedAt: "March 5, 2026" })]);
     render(<IncidentsPage />);
     expect(screen.getByText("March 5, 2026")).toBeInTheDocument();
   });
@@ -253,7 +252,8 @@ describe("IncidentsPage — form interaction", () => {
     const user = userEvent.setup();
     render(<IncidentsPage />);
     fireEvent.click(screen.getByRole("button", { name: /report incident/i }));
-    const select = screen.getByRole("combobox");
+    // The modal's type picker; the page's filters are selects too.
+    const select = screen.getByDisplayValue("Blocked Path");
     await user.selectOptions(select, "construction");
     expect(select).toHaveValue("construction");
   });

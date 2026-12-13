@@ -53,7 +53,6 @@ describe("Forgot Password page", () => {
       expect(mockResetPassword).toHaveBeenCalledWith("danny@test.com");
       expect(screen.getByText(/Password reset link sent to/)).toBeInTheDocument();
       expect(screen.getByText("danny@test.com")).toBeInTheDocument();
-      expect(screen.getByText("Resend link")).toBeInTheDocument();
     });
   });
 

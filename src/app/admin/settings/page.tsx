@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import DemoResetButton from "@/components/admin/DemoResetButton";
 import Card from "@/components/shared/Card";
 
 export default function AdminSettingsPage() {
@@ -85,15 +84,6 @@ export default function AdminSettingsPage() {
               </label>
             ))}
           </div>
-        </Card>
-
-        {/* Demo day only */}
-        <Card>
-          <h2 className="font-semibold text-wenav-dark mb-1">Demo</h2>
-          <p className="mb-4 text-sm text-gray-500">
-            Clears all reports and caregiver connections from the past 24 hours.
-          </p>
-          <DemoResetButton />
         </Card>
 
         <Card>
